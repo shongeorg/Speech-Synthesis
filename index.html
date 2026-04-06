@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TTS</title>
+</head>
+<body>
+  <form id="tts-form">
+    <label>Google:</label>
+    <select id="google-voices"></select>
+
+    <label>Local:</label>
+    <select id="system-voices"></select>
+
+    <div id="tts-input" contenteditable="true"></div>
+
+    <div class="buttons">
+      <button type="button" id="gen-btn">🎲 Рандом</button>
+      <button type="submit" id="speak-btn">Озвучити</button>
+      <button type="button" id="stop-btn">Зупинити</button>
+    </div>
+  </form>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
