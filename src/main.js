@@ -40,6 +40,8 @@ if (speechHighlight) {
 
 let voices = [];
 let lastUsedSelect = googleSelect;
+let fallbackTimer = null;
+let fallbackToken = 0;
 
 function isBlockElement(element) {
   return BLOCK_TAGS.has(element.tagName);
@@ -115,7 +117,62 @@ function findRange(text, segments, charIndex, charLength) {
   return range;
 }
 
+function highlightRange(text, segments, charIndex, charLength) {
+  if (!speechHighlight) return;
+  const range = findRange(text, segments, charIndex, charLength);
+  if (!range) return;
+  speechHighlight.clear();
+  speechHighlight.add(range);
+}
+
+function estimateWordDuration(word) {
+  const base = 70 + word.length * 60;
+  if (/[.!?]$/.test(word)) return base + 300;
+  if (/[,;:]$/.test(word)) return base + 150;
+  return base;
+}
+
+function stopFallbackHighlight() {
+  fallbackToken += 1;
+  if (fallbackTimer !== null) {
+    clearTimeout(fallbackTimer);
+    fallbackTimer = null;
+  }
+}
+
+function startFallbackHighlight(text, segments) {
+  stopFallbackHighlight();
+  if (!speechHighlight) return;
+
+  const words = [...text.matchAll(/\S+/g)].map((match) => ({
+    index: match.index,
+    text: match[0],
+  }));
+  if (!words.length) return;
+
+  const token = fallbackToken;
+  let position = 0;
+
+  const scheduleNext = (delay) => {
+    fallbackTimer = setTimeout(() => {
+      fallbackTimer = null;
+      if (token !== fallbackToken) return;
+
+      const word = words[position];
+      highlightRange(text, segments, word.index, word.text.length);
+      position += 1;
+
+      if (position < words.length) {
+        scheduleNext(estimateWordDuration(word.text));
+      }
+    }, delay);
+  };
+
+  scheduleNext(400);
+}
+
 function clearHighlight() {
+  stopFallbackHighlight();
   speechHighlight?.clear();
 }
 
@@ -194,16 +251,14 @@ inputForm.addEventListener('submit', (event) => {
 
   utterance.addEventListener('start', () => {
     stopBtn.classList.add('speaking');
+    startFallbackHighlight(text, segments);
   });
 
   utterance.addEventListener('boundary', (event) => {
     if (!speechHighlight || event.name !== 'word') return;
 
-    const range = findRange(text, segments, event.charIndex, event.charLength);
-    if (!range) return;
-
-    speechHighlight.clear();
-    speechHighlight.add(range);
+    stopFallbackHighlight();
+    highlightRange(text, segments, event.charIndex, event.charLength);
   });
 
   utterance.addEventListener('end', reset);
