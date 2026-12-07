@@ -1,120 +1,213 @@
 import './style.css';
-import { faker } from '@faker-js/faker';
-
-console.log("🚀 СКРИПТ ЗАПУЩЕНО");
 
 const synth = window.speechSynthesis;
-const inputForm = document.querySelector("#tts-form");
-const inputDiv = document.querySelector("#tts-input");
-const googleSelect = document.querySelector("#google-voices");
-const systemSelect = document.querySelector("#system-voices");
-const speakBtn = document.querySelector("#speak-btn");
-const stopBtn = document.querySelector("#stop-btn");
-const genBtn = document.querySelector("#gen-btn");
+const inputForm = document.querySelector('#tts-form');
+const inputDiv = document.querySelector('#tts-input');
+const googleSelect = document.querySelector('#google-voices');
+const systemSelect = document.querySelector('#system-voices');
+const stopBtn = document.querySelector('#stop-btn');
+const genBtn = document.querySelector('#gen-btn');
+
+const PHRASES = [
+  'The sun rises over the city.',
+  'The river flows past the old mill.',
+  'A cat sleeps on the warm windowsill.',
+  'Children are playing in the yard.',
+  'We will go to the park on Sunday.',
+  'A cup of tea warms the winter evening.',
+  'The wind moves the yellow leaves.',
+  'The town wakes up early in the morning.',
+  'A book is lying on the table.',
+  'Music drifts through the open window.',
+];
+
+const BLOCK_TAGS = new Set([
+  'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'DIV', 'DL', 'FIELDSET',
+  'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3', 'H4', 'H5',
+  'H6', 'HEADER', 'HR', 'LI', 'MAIN', 'NAV', 'OL', 'P', 'PRE', 'SECTION',
+  'TABLE', 'UL',
+]);
+
+const supportsHighlights =
+  typeof CSS !== 'undefined' &&
+  'highlights' in CSS &&
+  typeof Highlight === 'function';
+
+const speechHighlight = supportsHighlights ? new Highlight() : null;
+if (speechHighlight) {
+  CSS.highlights.set('speech-now', speechHighlight);
+}
 
 let voices = [];
 let lastUsedSelect = googleSelect;
 
-const speechHighlight = new Highlight();
-if (CSS.highlights) {
-  CSS.highlights.set("speech-now", speechHighlight);
+function isBlockElement(element) {
+  return BLOCK_TAGS.has(element.tagName);
 }
 
-function findRange(root, charIndex, charLength) {
-  let currentIndex = 0;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let node;
-  while (node = walker.nextNode()) {
-    const len = node.textContent.length;
-    if (charIndex >= currentIndex && charIndex < currentIndex + len) {
-      const start = charIndex - currentIndex;
-      const range = new Range();
-      range.setStart(node, start);
-      range.setEnd(node, Math.min(start + charLength, len));
-      return range;
+function buildTextIndex(root) {
+  const segments = [];
+  let text = '';
+
+  const appendBreak = () => {
+    if (text && !text.endsWith('\n')) text += '\n';
+  };
+
+  const walk = (node) => {
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        segments.push({
+          node: child,
+          start: text.length,
+          end: text.length + child.data.length,
+        });
+        text += child.data;
+        continue;
+      }
+
+      if (child.nodeName === 'BR') {
+        appendBreak();
+        continue;
+      }
+
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+
+      const block = isBlockElement(child);
+      if (block) appendBreak();
+      walk(child);
+      if (block) appendBreak();
     }
-    currentIndex += len;
+  };
+
+  walk(root);
+  return { text, segments };
+}
+
+function findRange(text, segments, charIndex, charLength) {
+  if (!Number.isInteger(charIndex) || charIndex < 0) return null;
+
+  let startIndex = charIndex;
+  let length = charLength;
+
+  if (!Number.isInteger(length) || length <= 0) {
+    const match = /\S+/.exec(text.slice(startIndex));
+    if (!match) return null;
+    startIndex += match.index;
+    length = match[0].length;
   }
-  return null;
+
+  const lastSegment = segments[segments.length - 1];
+  if (!lastSegment) return null;
+
+  const endIndex = Math.min(startIndex + length, lastSegment.end);
+  const startSegment = segments.find(
+    ({ start, end }) => startIndex >= start && startIndex < end,
+  );
+  const endSegment = segments.findLast(
+    ({ start, end }) => endIndex > start && endIndex <= end,
+  );
+
+  if (!startSegment || !endSegment) return null;
+
+  const range = new Range();
+  range.setStart(startSegment.node, startIndex - startSegment.start);
+  range.setEnd(endSegment.node, endIndex - endSegment.start);
+  return range;
+}
+
+function clearHighlight() {
+  speechHighlight?.clear();
+}
+
+function reset() {
+  synth.cancel();
+  clearHighlight();
+  stopBtn.classList.remove('speaking');
 }
 
 function gen() {
   reset();
-  inputDiv.innerText = faker.hacker.phrase();
+  inputDiv.textContent = PHRASES[Math.floor(Math.random() * PHRASES.length)];
 }
 
 function loadVoices() {
   voices = synth.getVoices();
   if (!voices.length) return;
-  googleSelect.innerHTML = "";
-  systemSelect.innerHTML = "";
-  voices.forEach(v => {
-    const opt = document.createElement("option");
-    opt.textContent = `${v.name} (${v.lang})`;
-    opt.dataset.name = v.name;
-    if (v.name.includes('Google') || !v.localService) {
-      googleSelect.appendChild(opt);
+
+  googleSelect.replaceChildren();
+  systemSelect.replaceChildren();
+
+  for (const voice of voices) {
+    const option = document.createElement('option');
+    option.value = voice.voiceURI;
+    option.textContent = `${voice.name} (${voice.lang})`;
+
+    if (voice.name.includes('Google') || !voice.localService) {
+      googleSelect.append(option);
     } else {
-      systemSelect.appendChild(opt);
+      systemSelect.append(option);
     }
-  });
-  console.log("🎤 Голоси оновлено:", voices.length);
+  }
 }
 
-function reset() {
-  synth.cancel();
-  speechHighlight.clear();
-  stopBtn.classList.remove("speaking");
-  speakBtn.disabled = false;
+function activateSelect(select) {
+  googleSelect.classList.toggle('active-select', select === googleSelect);
+  systemSelect.classList.toggle('active-select', select === systemSelect);
+  lastUsedSelect = select;
 }
 
-googleSelect.onchange = () => {
-  googleSelect.classList.add("active-select");
-  systemSelect.classList.remove("active-select");
-  lastUsedSelect = googleSelect;
-};
+function getSelectedVoice() {
+  const fallback = lastUsedSelect === googleSelect ? systemSelect : googleSelect;
+  const select = lastUsedSelect.selectedOptions.length ? lastUsedSelect : fallback;
+  const voiceURI = select.selectedOptions[0]?.value;
+  return voices.find((voice) => voice.voiceURI === voiceURI);
+}
 
-systemSelect.onchange = () => {
-  systemSelect.classList.add("active-select");
-  googleSelect.classList.remove("active-select");
-  lastUsedSelect = systemSelect;
-};
+googleSelect.addEventListener('change', () => activateSelect(googleSelect));
+systemSelect.addEventListener('change', () => activateSelect(systemSelect));
 
-genBtn.onclick = gen;
-stopBtn.onclick = reset;
+genBtn.addEventListener('click', gen);
+stopBtn.addEventListener('click', reset);
 
-if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = loadVoices;
+synth.addEventListener('voiceschanged', loadVoices);
 
 loadVoices();
 gen();
 
-inputForm.onsubmit = (e) => {
-  e.preventDefault();
-  const text = inputDiv.innerText.trim();
-  if (!text) return;
+inputForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+
+  const { text, segments } = buildTextIndex(inputDiv);
+  if (!text.trim()) return;
 
   reset();
 
-  const ut = new SpeechSynthesisUtterance(text);
-  const selName = lastUsedSelect.selectedOptions[0]?.dataset.name;
-  ut.voice = voices.find(v => v.name === selName);
+  const voice = getSelectedVoice();
+  const utterance = new SpeechSynthesisUtterance(text);
 
-  console.log("▶️ Старт:", ut.voice?.name);
+  if (voice) {
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
+  } else {
+    utterance.lang = document.documentElement.lang;
+  }
 
-  ut.onboundary = (event) => {
-    if (event.name === 'word') {
-      console.log("📍 Слово:", event.charIndex);
-      const range = findRange(inputDiv, event.charIndex, event.charLength);
-      if (range) {
-        speechHighlight.clear();
-        speechHighlight.add(range);
-      }
-    }
-  };
+  utterance.addEventListener('start', () => {
+    stopBtn.classList.add('speaking');
+  });
 
-  ut.onstart = () => stopBtn.classList.add("speaking");
-  ut.onend = reset;
-  ut.onerror = reset;
+  utterance.addEventListener('boundary', (event) => {
+    if (!speechHighlight || event.name !== 'word') return;
 
-  synth.speak(ut);
-};
+    const range = findRange(text, segments, event.charIndex, event.charLength);
+    if (!range) return;
+
+    speechHighlight.clear();
+    speechHighlight.add(range);
+  });
+
+  utterance.addEventListener('end', reset);
+  utterance.addEventListener('error', reset);
+
+  synth.speak(utterance);
+});
