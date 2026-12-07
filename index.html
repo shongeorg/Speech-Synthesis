@@ -5,31 +5,55 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="dark" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <title>Speech Synthesis</title>
+  <title>Speech Book</title>
 </head>
 <body>
-  <form id="tts-form">
-    <div class="field">
-      <label for="google-voices">Google:</label>
-      <select id="google-voices" name="google-voice"></select>
-    </div>
+  <div class="app">
+    <header class="toolbar">
+      <h1 class="brand">Speech Book</h1>
 
-    <div class="field">
-      <label for="system-voices">Local:</label>
-      <select id="system-voices" name="system-voice"></select>
-    </div>
+      <div class="toolbar__controls">
+        <label class="visually-hidden" for="voice-select">Voice</label>
+        <select id="voice-select" class="voice-select" disabled>
+          <option>Loading voices…</option>
+        </select>
 
-    <div id="tts-input" contenteditable="true" role="textbox"
-        aria-multiline="true"
-        aria-label="Text to speak"
-    ></div>
+        <button type="button" id="read-btn" class="btn btn--primary" disabled>Read</button>
 
-    <div class="buttons">
-      <button type="button" id="gen-btn">🎲 Random</button>
-      <button type="submit" id="speak-btn">Speak</button>
-      <button type="button" id="stop-btn">Stop</button>
-    </div>
-  </form>
+        <div class="pager">
+          <button type="button" id="prev-btn" class="btn btn--icon" aria-label="Previous page" disabled>
+            <span aria-hidden="true">‹</span>
+          </button>
+          <span id="progress" class="progress" aria-live="polite">Loading…</span>
+          <button type="button" id="next-btn" class="btn btn--icon" aria-label="Next page" disabled>
+            <span aria-hidden="true">›</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="reader" id="reader">
+      <div class="book" id="book" lang="ru">
+        <article class="page page--left" id="page-left" aria-label="Page">
+          <div class="page-inner" id="content-left"></div>
+          <footer class="page-footer"><span id="number-left"></span></footer>
+        </article>
+
+        <article class="page page--right" id="page-right" aria-label="Page">
+          <div class="page-inner" id="content-right"></div>
+          <footer class="page-footer"><span id="number-right"></span></footer>
+        </article>
+      </div>
+
+      <p class="status" id="status" role="status" aria-live="polite">Loading the book…</p>
+    </main>
+
+    <footer class="hint">
+      <span><kbd>←</kbd> <kbd>→</kbd> turn pages</span>
+      <span><kbd>Space</kbd> read / stop</span>
+    </footer>
+  </div>
+
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
