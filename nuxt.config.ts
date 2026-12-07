@@ -19,6 +19,6 @@ export default defineNuxtConfig({
     },
   },
   devServer: { port: 3000 },
-  nitro: { preset: 'node-server' },
+  nitro: { preset: process.env.NITRO_PRESET || 'node-server' },
   typescript: { strict: false },
 })
